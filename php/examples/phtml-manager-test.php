@@ -3,21 +3,38 @@ require __DIR__ . '/../vendor/autoload.php';
 
 use Symfony\Component\Cache\Simple\FilesystemCache;
 use \pedroac\nonce\NoncesManager;
-use \pedroac\nonce\Random\HexRandomizer;
 
-$manager = new NoncesManager(
-    new FilesystemCache,
-    new HexRandomizer(32)
-);
+session_start();
+if (!isset($_SESSION['user_id'])) {
+    $_SESSION['user_id'] = rand(1, 9999);
+}
+$user_id = $_SESSION['user_id'];
+
 $nonce = null;
 $isValid = null;
-if (isset($_POST['myform'])) {
-    $isValid =
-        isset($_POST['_nc'])
-        && $manager->verify('_nc', $_POST['_nc']);
+$tokenName = "{$user_id}_form";
+$tokenValue = $_POST[$tokenName] ?? null;
+
+/**
+ * Instantiate a nonces manager using a files system cache.
+ */
+$manager = new NoncesManager(new FilesystemCache);
+
+/**
+ * When the form is submitted, validate the submitted 
+ * value and remove the nonce.
+ */
+if ($tokenValue) {
+    $isValid = $manager->verify($tokenName, $tokenValue);
+    $manager->expire($tokenName);
 }
+
+/**
+ * Generate a nonce if the form was not submit or the submitted 
+ * value was not valid.
+ */
 if (!$isValid) {
-    $nonce = $manager->create('_nc');
+    $nonce = $manager->create($tokenName);
 }
 ?>
 <!DOCTYPE html>
@@ -28,6 +45,9 @@ if (!$isValid) {
     </head>
     <body>
         <?php if ($nonce) : ?>
+            <?php if ($isValid === false) : ?>
+                <p>Invalid!</p>
+            <?php endif; ?>
             <form method="POST">
                 <input type="hidden"
                     name="<?= htmlspecialchars($nonce->getName()) ?>"
